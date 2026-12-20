@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimal sliders glyph, drawn on a 24dp grid with 1.5dp strokes. Tinted in Compose. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M4,6 H12.9 M17.1,6 H20 M4,12 H5.9 M10.1,12 H20 M4,18 H10.9 M15.1,18 H20"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M15,3.9 a2.1,2.1 0 1,0 0,4.2 a2.1,2.1 0 1,0 0,-4.2 Z M8,9.9 a2.1,2.1 0 1,0 0,4.2 a2.1,2.1 0 1,0 0,-4.2 Z M13,15.9 a2.1,2.1 0 1,0 0,4.2 a2.1,2.1 0 1,0 0,-4.2 Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:fillColor="#00000000" />
+</vector>

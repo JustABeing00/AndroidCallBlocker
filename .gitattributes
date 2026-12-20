@@ -1,0 +1,19 @@
+# Normalize line endings: LF in the repository, per-file eol in the working tree.
+* text=auto
+
+# Shell scripts must keep LF (breaks on Linux/CI otherwise)
+*.sh   text eol=lf
+gradlew text eol=lf
+
+# Windows scripts keep CRLF
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+# Binaries — never touch
+*.png  binary
+*.jar  binary
+*.ttf  binary
+*.woff binary
+*.jks  binary
+*.keystore binary
+*.apk  binary

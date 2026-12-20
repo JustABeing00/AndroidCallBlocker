@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="caller_black">#FF050505</color>
+    <color name="caller_ink">#FFF5F5F5</color>
+    <!-- Launcher icon background: pure white, as designed for the four-color infinity mark. -->
+    <color name="ic_launcher_background">#FFFFFFFF</color>
+</resources>

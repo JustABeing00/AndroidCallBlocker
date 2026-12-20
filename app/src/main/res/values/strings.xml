@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Caller</string>
+    <string name="tagline">Your calls. Your rules.</string>
+
+    <!-- Branding -->
+    <string name="cd_caller_logo">Caller</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_back">Back</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_headline">Your phone.\nYour peace.</string>
+    <string name="onboarding_supporting">Block unwanted calls automatically. Let the people you trust reach you.</string>
+    <string name="onboarding_setup">Set up protection</string>
+    <string name="onboarding_allow_contacts">Allow contact access</string>
+    <string name="onboarding_enable_screening">Enable call screening</string>
+    <string name="onboarding_perm_contacts_title">Contacts</string>
+    <string name="onboarding_perm_contacts_body">Access to contacts, so Caller can recognize the people you trust. Calls from saved contacts always ring.</string>
+    <string name="onboarding_perm_screening_title">Call screening</string>
+    <string name="onboarding_perm_screening_body">The call-screening role, so Caller can block unwanted calls before they ring.</string>
+    <string name="onboarding_perm_granted">Granted</string>
+    <string name="onboarding_perm_not_granted">Not granted</string>
+    <string name="onboarding_perm_active">Active</string>
+    <string name="onboarding_perm_not_enabled">Not enabled</string>
+    <string name="onboarding_privacy_note">No account. No ads. No internet permission. Everything stays on this device.</string>
+    <string name="onboarding_role_denied">Call screening wasn’t enabled. Caller needs this role to block calls.</string>
+    <string name="onboarding_role_unavailable">Call screening isn’t available on this device.</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_protection_label">Caller protection</string>
+    <string name="status_active">Active</string>
+    <string name="status_limited">Limited</string>
+    <string name="status_inactive">Inactive</string>
+    <string name="dashboard_active_subtitle">Your incoming calls are being screened.</string>
+    <string name="dashboard_limited_subtitle">Unknown-number blocking needs contact access. Private and spam rules still apply.</string>
+    <string name="dashboard_inactive_subtitle">Caller is not screening your calls right now.</string>
+
+    <string name="fix_screening_title">Call screening is off</string>
+    <string name="fix_screening_body">Android is sending calls to another screening app. Turn Caller on to start screening.</string>
+    <string name="fix_screening_action">Turn on call screening</string>
+    <string name="fix_contacts_title">Contact access needed</string>
+    <string name="fix_contacts_body">Allow access to contacts so Caller can recognize people you trust and block everyone else.</string>
+    <string name="fix_contacts_action">Allow contact access</string>
+
+    <string name="section_rules">Protection rules</string>
+    <string name="rule_unknown_title">Unknown numbers</string>
+    <string name="rule_unknown_desc">Block calls from people not in your contacts.</string>
+    <string name="rule_private_title">Private numbers</string>
+    <string name="rule_private_desc">Block callers who hide their identity.</string>
+    <string name="rule_spam_title">Suspected spam</string>
+    <string name="rule_spam_desc">Block calls flagged by carrier verification.</string>
+
+    <string name="section_recent">Recent activity</string>
+    <string name="see_all">See all</string>
+    <string name="empty_title">All quiet.</string>
+    <string name="empty_body">Blocked calls will appear here.</string>
+
+    <!-- Blocked calls screen -->
+    <string name="activity_title">Blocked calls</string>
+    <string name="activity_footer">Blocked calls are stored only on this device.</string>
+    <string name="label_private_caller">Private caller</string>
+    <string name="reason_not_in_contacts">Not in contacts</string>
+    <string name="reason_private_number">Private number</string>
+    <string name="reason_suspected_spam">Suspected spam</string>
+    <string name="date_today">Today</string>
+    <string name="date_yesterday">Yesterday</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_protection">Protection</string>
+    <string name="settings_protection_detail_active">Screening incoming calls</string>
+    <string name="settings_protection_detail_limited">Contact access needed</string>
+    <string name="settings_protection_detail_inactive">Not screening calls</string>
+    <string name="settings_section_rules">Blocking rules</string>
+    <string name="settings_section_access">System access</string>
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_contacts">Contact access</string>
+    <string name="settings_screening">Call screening</string>
+    <string name="settings_granted">Granted</string>
+    <string name="settings_not_granted">Not granted</string>
+    <string name="settings_active">Active</string>
+    <string name="settings_not_active">Not active</string>
+    <string name="settings_action_allow">Allow</string>
+    <string name="settings_action_enable">Enable</string>
+    <string name="settings_privacy_body">Caller works entirely on this device. There is no account, no ads, and no internet permission. Contacts are read only to recognize who you trust, and blocked-call records never leave your phone.</string>
+    <string name="settings_clear_history">Clear blocked-call history</string>
+    <string name="settings_clear_dialog_title">Clear history?</string>
+    <string name="settings_clear_dialog_body">This permanently deletes every blocked-call record stored on this device.</string>
+    <string name="settings_clear_confirm">Clear</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_version">Version</string>
+</resources>

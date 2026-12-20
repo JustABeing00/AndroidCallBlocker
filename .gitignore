@@ -1,0 +1,55 @@
+# Gradle
+.gradle/
+build/
+app/build/
+
+# Kotlin 2.x build/session data
+.kotlin/
+
+# Local configuration (machine-specific SDK path)
+local.properties
+
+# IDEs
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+
+# Android Studio artifacts
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing — never commit keystores or credentials
+*.jks
+*.keystore
+key.properties
+keystore.properties
+
+# Guard against accidental service-config commits
+google-services.json
+
+# OS junk
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+Desktop.ini
+
+# Logs and dumps
+*.log
+
+# Build outputs — publish releases via GitHub Releases instead of committing binaries
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# Local delivery folder (see GitHub Releases)
+dist/
+
+# Generated icon previews — regenerate with:  javac tools/IconGenerator.java && java IconGenerator
+# (the committed vector drawables are the real icon sources)
+icon-preview/
