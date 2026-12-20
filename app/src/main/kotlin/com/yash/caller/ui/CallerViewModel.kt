@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.yash.caller.core.lock.PinVerification
 import com.yash.caller.core.model.BlockedCall
 import com.yash.caller.core.model.ProtectionSettings
 import com.yash.caller.core.model.ProtectionStatus
@@ -18,6 +19,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** State of the optional app lock (custom PIN + biometrics) shown by the lock screen and settings. */
+data class LockUiState(
+    val enabled: Boolean = false,
+    val locked: Boolean = false,
+    val pinLength: Int = 4,
+    val biometricEnabled: Boolean = true,
+    val biometricAvailable: Boolean = false,
+    val cooldownUntilMs: Long = 0L,
+    val verifying: Boolean = false,
+    val wrongAttemptsLeft: Int? = null,
+    /** Session counter incremented on every wrong PIN; drives the shake + input reset. */
+    val failures: Int = 0,
+)
+
 /** Everything the UI renders. `protectionStatus` is derived, never guessed. */
 data class CallerUiState(
     val loaded: Boolean = false,
@@ -27,6 +42,7 @@ data class CallerUiState(
     val contactsGranted: Boolean = false,
     val recentBlocked: List<BlockedCall> = emptyList(),
     val blockedCalls: List<BlockedCall> = emptyList(),
+    val lock: LockUiState = LockUiState(),
 ) {
     val protectionStatus: ProtectionStatus
         get() = protectionStatusOf(
@@ -42,16 +58,33 @@ private data class SystemStatus(
     val contactsGranted: Boolean,
 )
 
+/** RAM-only authentication state: a fresh process always starts locked. */
+private data class LockRuntime(
+    val unlocked: Boolean,
+    val verifying: Boolean,
+    val wrongAttemptsLeft: Int?,
+    val failures: Int,
+    val biometricAvailable: Boolean,
+)
+
 class CallerViewModel(private val container: AppContainer) : ViewModel() {
 
     private val systemStatus = MutableStateFlow(readSystemStatus())
 
-    val uiState: StateFlow<CallerUiState> = combine(
+    // App lock runtime state. Never persisted: killing the process re-locks the app.
+    private val unlocked = MutableStateFlow(false)
+    private val verifying = MutableStateFlow(false)
+    private val wrongAttemptsLeft = MutableStateFlow<Int?>(null)
+    private val lockFailures = MutableStateFlow(0)
+    private val biometricAvailable = MutableStateFlow(container.isBiometricAvailable())
+
+    private val baseUi = combine(
         container.settingsRepository.settings,
         systemStatus,
         container.blockedCalls.observeRecent(RECENT_LIMIT),
         container.blockedCalls.observeAll(),
-    ) { settings, system, recent, all ->
+        container.appLock.settings,
+    ) { settings, system, recent, all, lock ->
         CallerUiState(
             loaded = true,
             settings = settings,
@@ -60,6 +93,34 @@ class CallerViewModel(private val container: AppContainer) : ViewModel() {
             contactsGranted = system.contactsGranted,
             recentBlocked = recent,
             blockedCalls = all,
+            lock = LockUiState(
+                enabled = lock.enabled,
+                pinLength = lock.pinLength.coerceAtLeast(4),
+                biometricEnabled = lock.biometricEnabled,
+                cooldownUntilMs = lock.cooldownUntilMs,
+            ),
+        )
+    }
+
+    private val lockRuntime = combine(
+        unlocked,
+        verifying,
+        wrongAttemptsLeft,
+        lockFailures,
+        biometricAvailable,
+    ) { isUnlocked, isVerifying, attemptsLeft, failures, bioAvailable ->
+        LockRuntime(isUnlocked, isVerifying, attemptsLeft, failures, bioAvailable)
+    }
+
+    val uiState: StateFlow<CallerUiState> = combine(baseUi, lockRuntime) { ui, runtime ->
+        ui.copy(
+            lock = ui.lock.copy(
+                locked = ui.lock.enabled && !runtime.unlocked,
+                verifying = runtime.verifying,
+                wrongAttemptsLeft = runtime.wrongAttemptsLeft,
+                failures = runtime.failures,
+                biometricAvailable = runtime.biometricAvailable,
+            ),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CallerUiState())
 
@@ -75,8 +136,9 @@ class CallerViewModel(private val container: AppContainer) : ViewModel() {
         )
     }
 
-    /** Re-reads the screening role and contact permission. Call on every ON_RESUME and after system dialogs. */
+    /** Re-reads the screening role, contact permission and biometric availability. Call on ON_RESUME. */
     fun refreshSystemStatus() {
+        biometricAvailable.value = container.isBiometricAvailable()
         systemStatus.value = readSystemStatus()
     }
 
@@ -118,6 +180,75 @@ class CallerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun clearHistory() {
         viewModelScope.launch { container.blockedCalls.clear() }
+    }
+
+    // ---- App lock -------------------------------------------------------------------------
+
+    /** Re-engages the lock when the app leaves the foreground. Only takes effect while enabled. */
+    fun lockNow() {
+        unlocked.value = false
+        verifying.value = false
+        wrongAttemptsLeft.value = null
+    }
+
+    /** Checks an entered PIN; success unlocks, failure counts toward the cooldown. */
+    fun submitPin(pin: String) {
+        if (verifying.value) return
+        verifying.value = true
+        viewModelScope.launch {
+            val result = container.appLock.verifyPin(pin)
+            verifying.value = false
+            when (result) {
+                PinVerification.Success -> {
+                    wrongAttemptsLeft.value = null
+                    unlocked.value = true
+                }
+                is PinVerification.Wrong -> {
+                    lockFailures.value += 1
+                    wrongAttemptsLeft.value =
+                        if (result.cooldownUntilMs > System.currentTimeMillis()) null else result.attemptsLeft
+                }
+                is PinVerification.CoolingDown -> {
+                    wrongAttemptsLeft.value = null
+                }
+                PinVerification.NotConfigured -> {
+                    // Lock enabled without PIN material (should not happen): never strand the user.
+                    unlocked.value = true
+                }
+            }
+        }
+    }
+
+    /** Called after the system biometric prompt succeeds. */
+    fun onBiometricUnlocked() {
+        wrongAttemptsLeft.value = null
+        unlocked.value = true
+        viewModelScope.launch { container.appLock.clearFailures() }
+    }
+
+    /** Enables the lock with a freshly chosen [pin]. Called from the unlocked settings screen. */
+    fun enableAppLock(pin: String, useBiometric: Boolean) {
+        unlocked.value = true
+        wrongAttemptsLeft.value = null
+        viewModelScope.launch {
+            container.appLock.enable(pin, biometricEnabled = useBiometric && container.isBiometricAvailable())
+        }
+    }
+
+    fun disableAppLock() {
+        unlocked.value = true
+        wrongAttemptsLeft.value = null
+        viewModelScope.launch { container.appLock.disable() }
+    }
+
+    fun changeAppLockPin(pin: String) {
+        unlocked.value = true
+        wrongAttemptsLeft.value = null
+        viewModelScope.launch { container.appLock.changePin(pin) }
+    }
+
+    fun setBiometricUnlock(enabled: Boolean) {
+        viewModelScope.launch { container.appLock.setBiometricEnabled(enabled) }
     }
 
     companion object {

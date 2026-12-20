@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -89,11 +90,17 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, sizeDp: Int = 8) {
 
 /** Monochrome switch: white track + dark thumb when on, quiet dark track when off. */
 @Composable
-fun CallerSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun CallerSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
         modifier = modifier,
+        enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = CallerColors.OnLight,
             checkedTrackColor = CallerColors.TextPrimary,
@@ -101,6 +108,12 @@ fun CallerSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier:
             uncheckedThumbColor = CallerColors.TextSecondary,
             uncheckedTrackColor = CallerColors.SurfaceElevated,
             uncheckedBorderColor = CallerColors.BorderStrong,
+            disabledCheckedThumbColor = CallerColors.OnLight.copy(alpha = 0.5f),
+            disabledCheckedTrackColor = CallerColors.TextPrimary.copy(alpha = 0.35f),
+            disabledCheckedBorderColor = CallerColors.TextPrimary.copy(alpha = 0.35f),
+            disabledUncheckedThumbColor = CallerColors.TextMuted,
+            disabledUncheckedTrackColor = CallerColors.Surface,
+            disabledUncheckedBorderColor = CallerColors.Border,
         ),
     )
 }
@@ -113,6 +126,7 @@ fun RuleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -120,13 +134,17 @@ fun RuleRow(
             .padding(start = 18.dp, end = 14.dp, top = 15.dp, bottom = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .alpha(if (enabled) 1f else 0.55f),
+        ) {
             Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = CallerColors.TextPrimary)
             Spacer(Modifier.height(4.dp))
             Text(description, fontSize = 13.sp, lineHeight = 18.sp, color = CallerColors.TextSecondary)
         }
         Spacer(Modifier.width(12.dp))
-        CallerSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        CallerSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
 

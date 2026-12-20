@@ -90,4 +90,41 @@
     <string name="settings_clear_confirm">Clear</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_version">Version</string>
+
+    <!-- App lock -->
+    <string name="lock_title">Caller is locked</string>
+    <string name="lock_subtitle">Enter your PIN to continue.</string>
+    <string name="lock_verifying">Checking…</string>
+    <string name="lock_cooldown">Too many attempts. Try again in %1$s.</string>
+    <string name="lock_privacy_note">Your blocked-call history stays private on this device.</string>
+    <plurals name="lock_wrong_pin">
+        <item quantity="one">Wrong PIN. %d attempt left.</item>
+        <item quantity="other">Wrong PIN. %d attempts left.</item>
+    </plurals>
+    <string name="cd_backspace">Delete</string>
+    <string name="cd_unlock_biometric">Unlock with fingerprint or face</string>
+    <string name="cd_close">Close</string>
+
+    <string name="biometric_title">Unlock Caller</string>
+    <string name="biometric_subtitle">Use your fingerprint or face</string>
+    <string name="biometric_negative">Use PIN</string>
+
+    <string name="settings_section_security">Security</string>
+    <string name="settings_app_lock">App lock</string>
+    <string name="settings_app_lock_desc">Require your PIN or biometrics to open Caller and see blocked calls.</string>
+    <string name="settings_biometric_unlock">Biometric unlock</string>
+    <string name="settings_biometric_unlock_desc">Use fingerprint or face for quick unlock.</string>
+    <string name="settings_biometric_unavailable">Not available on this device. Set up a screen lock or fingerprint first.</string>
+    <string name="settings_change_pin">Change PIN</string>
+    <string name="settings_change_pin_desc">Choose a new 4–6 digit PIN.</string>
+
+    <string name="pin_setup_title">Set app PIN</string>
+    <string name="pin_change_title">Change app PIN</string>
+    <string name="pin_setup_subtitle">Choose a 4–6 digit PIN. You’ll enter it to unlock Caller.</string>
+    <string name="pin_change_subtitle">Choose a new 4–6 digit PIN.</string>
+    <string name="pin_confirm_subtitle">Enter the same PIN again to confirm.</string>
+    <string name="pin_mismatch">PINs do not match. Try again.</string>
+    <string name="pin_continue">Continue</string>
+    <string name="pin_save">Save PIN</string>
+    <string name="pin_warning">If you forget this PIN, biometrics can still unlock Caller when enabled; otherwise resetting Caller erases your blocked-call history.</string>
 </resources>

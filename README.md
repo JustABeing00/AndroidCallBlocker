@@ -18,7 +18,9 @@ rings**, using Android's official `CallScreeningService` — no hacks, no dialer
 network access.
 
 - **No INTERNET permission.** The app physically cannot send your data anywhere.
-- **One permission total:** contacts, so it knows who you trust.
+- **One runtime permission:** contacts, so it knows who you trust.
+- **Optional app lock:** your own PIN + fingerprint/face gate the whole app, including the
+  blocked-call history.
 - Everything — settings, blocked-call history, contact matching — stays on this device.
 
 <p align="center">
@@ -50,9 +52,9 @@ Every incoming call is evaluated in this exact order:
 | 8 | Contacts unavailable (permission revoked / load timeout) | Allow (fail-open) |
 | 9 | Anything else | Allow |
 
-Blocked calls are rejected before the phone rings, still written to the system call log
-(marked as blocked), produce **no missed-call notification**, and are recorded in Caller's own
-Blocked calls list with the reason.
+Blocked calls are rejected before the phone rings and leave **no trace in the system call log**
+— no dialer entry, no "blocked" badge, no missed-call notification. The only record is in
+Caller's own Blocked calls list, with the reason, protected by the app lock.
 
 ### The three rules
 
@@ -74,6 +76,22 @@ The dashboard derives its status from the system every time it resumes:
 - **Inactive** — Caller no longer holds the screening role (with one-tap re-enable through
   Android's system dialog).
 
+### App lock
+
+Optional, off until you enable it in **Settings → Security**:
+
+- **Your own 4–6 digit PIN** plus **fingerprint/face** quick unlock (Android's `BiometricPrompt`).
+  The PIN is stored only as a salted **PBKDF2-HMAC-SHA256** hash (120,000 iterations, random
+  16-byte salt) — never in plain text.
+- Five wrong PIN attempts start a 30-second cooldown that doubles with every further block of
+  five, capped at 15 minutes. Counters and the cooldown are persisted, so killing the app doesn't
+  reset the wait.
+- The lock gates the **whole app** — dashboard recent activity, Blocked calls and settings — and
+  re-engages the moment Caller leaves the foreground or the process restarts. Unlocked state
+  lives only in RAM.
+- Forgot the PIN? Biometrics still open the app when enabled; otherwise the only reset is
+  clearing Caller's data, which also erases your blocked-call history.
+
 ## Permissions
 
 The manifest declares **exactly one runtime permission**:
@@ -81,6 +99,10 @@ The manifest declares **exactly one runtime permission**:
 | Permission | Why |
 |------------|-----|
 | `READ_CONTACTS` | To recognize saved contacts so their calls always ring. Read into memory only; never modified, never exported. |
+
+It also inherits two normal (auto-granted, never prompted) permissions from AndroidX Biometric
+for the optional app lock: `USE_BIOMETRIC` and its legacy alias `USE_FINGERPRINT`. Neither
+grants access to any data.
 
 Deliberately absent: `INTERNET`, `READ_CALL_LOG`, `READ_SMS`, location, accessibility services,
 default-dialer replacement, and every other permission call blockers usually ask for.
@@ -101,7 +123,7 @@ Requirements: JDK 17+ (built with 21), Android SDK with platform 36.
 # Install on a connected device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-# Unit tests (52) and instrumented Compose UI tests (device required)
+# Unit tests (64) and instrumented Compose UI tests (14, device required)
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
@@ -121,33 +143,53 @@ Prebuilt debug APKs are attached to [GitHub Releases](../../releases).
 | `ProtectionStatusTest` | 4 | Active / Limited / Inactive derivation |
 | `EmergencyNumbersTest` | 2 | Emergency short codes are never blocked |
 | `CallFormattingTest` | 4 | Display formatting of numbers and timestamps |
+| `PinHasherTest` | 6 | PBKDF2 hashing: determinism, salting, constant-time verify, key length |
+| `LockoutPolicyTest` | 6 | Wrong-attempt counting, doubling cooldowns, 15-minute cap, boundaries |
 | `DashboardUiTest` *(instrumented)* | 5 | Compose UI: status, rules, toggles, callbacks, blocked list |
+| `LockScreenUiTest` *(instrumented)* | 9 | PIN entry/backspace, verifying state, cooldown countdown, wrong-attempt copy, biometric key visibility, PIN setup match/mismatch |
 
-All 52 JVM tests and all 5 on-device Compose tests pass (instrumented run: OPPO CPH2239,
-Android 11). The decision engine and contact matching are pure Kotlin with no Android
-dependencies, so the riskiest logic is fully unit-testable.
+All 64 JVM tests and all 14 on-device Compose tests pass (instrumented run: OPPO CPH2239,
+Android 11). The decision engine, contact matching and PIN hashing are pure Kotlin with no
+Android dependencies, so the riskiest logic is fully unit-testable.
 
 ### Verified on a real device
 
-On an OPPO CPH2239 (Android 11, ColorOS), with the release-candidate debug build:
+On an OPPO CPH2239 (Android 11, ColorOS), with the debug builds:
 
+**Live screening (calls placed from a second phone)**
+- **Saved contact** → rang normally (`SCREENING_COMPLETED [Allow … contact exists]` from Telecom).
+- **Unsaved number** → silently rejected before ringing, recorded in Caller's Blocked calls as
+  "Not in contacts".
+- **Hidden-ID call** (`#31#` / hide number) → rejected and recorded as "Private number" — so on
+  this device restricted calls *are* delivered to the screening service (see Known limitations).
+- **Outgoing call from the OPPO** → untouched; Caller never interferes with outgoing calls.
+- While the app lock was enabled, incoming calls were still screened normally — the lock gates
+  only the app's UI.
+
+**Status, permission, role and settings**
 - Fresh install → onboarding → real system dialogs → role held (`dumpsys role`:
   `CALL_SCREENING holders=com.yash.caller`), contacts granted, dashboard **Active**.
 - Layout verified at 1.15× font scale — onboarding fits above the fold.
-- Denying contacts through system settings → dashboard flips to **Limited** with an in-app
-  "Allow contact access" path → granting through the system dialog restores **Active**.
-- Removing the screening role via `cmd role remove-role-holder` → dashboard flips to
-  **Inactive** with a "Turn on call screening" path → Android's role dialog restores **Active**.
+- Contacts permission revoked via system settings → dashboard **Limited** → in-app
+  "Allow contact access" path → system dialog → **Active**.
+- Role removed via `cmd role remove-role-holder` → dashboard **Inactive** → in-app
+  "Turn on call screening" → Android's role dialog → **Active**.
 - Rule toggles persist across force-stop and cold restart (verified in the DataStore file).
-- Manifest audited with `aapt2`: exactly `READ_CONTACTS`, no `INTERNET`, adaptive + themed
-  (monochrome) icons present.
+- Manifest audited with `aapt2`: `READ_CONTACTS` is the only runtime permission, no `INTERNET`.
 
-To verify screening decisions live, watch the service log while calling the device:
+**App lock (v1.1.0)**
+- Enabling stores only `app_lock_pin_salt` / `app_lock_pin_hash` in DataStore; wrong PIN shows
+  "Wrong PIN. 4 attempts left." and persists `failed_attempts=1`; correct PIN unlocks.
+- Cold start and returning from the background both re-lock: the system biometric prompt
+  ("Unlock Caller") appears automatically, and "Use PIN" falls back to the PIN keypad.
+- Change PIN works (new PIN unlocks); disabling the lock erases the hash, salt and length from
+  storage and the app opens straight to the dashboard again.
+
+To watch screening decisions on your own device:
 
 ```bash
-adb logcat -s CallerScreening
-# -> "allowed reason=SAVED_CONTACT in 34ms"
-# -> "blocked reason=NOT_IN_CONTACTS in 61ms"
+adb shell dumpsys telecom | grep -E "SCREENING_(BOUND|COMPLETED)"   # works on all devices
+adb logcat -s CallerScreening                                        # hidden on some OEM builds
 ```
 
 and try: a saved contact (rings), an unsaved number (silently rejected), a hidden-ID call
@@ -161,14 +203,15 @@ app/src/main/kotlin/com/yash/caller/
 ├── core/
 │   ├── model/        ScreeningModels   — IncomingCall, decisions, reasons, ProtectionStatus
 │   ├── decision/     DecisionEngine    — the entire blocking policy, pure Kotlin, no Android
-│   └── phone/        PhoneNormalizer (libphonenumber), ContactIndex (E.164 + suffix matching)
+│   ├── phone/        PhoneNormalizer (libphonenumber), ContactIndex (E.164 + suffix matching)
+│   └── lock/         PinHasher (PBKDF2), LockoutPolicy, PinVerification — pure Kotlin
 ├── contacts/         ContactsRepository — ContentObserver, 30 s freshness, bounded sync refresh
 ├── data/
-│   ├── prefs/        SettingsRepository — DataStore (toggles + activation)
+│   ├── prefs/        SettingsRepository, AppLockRepository — DataStore
 │   └── db/           Room (blocked-call history)
 ├── screening/        CallerScreeningService — Telecom entry point, 5 s budget, fail-open
 ├── di/               AppContainer      — hand-rolled DI, no framework
-└── ui/               Jetpack Compose (Material 3) — 4 screens, single ViewModel
+└── ui/               Jetpack Compose (Material 3) — 4 screens + lock screen / PIN setup, single ViewModel
 ```
 
 Design choices worth knowing:
@@ -198,10 +241,15 @@ Being honest about what a call blocker can and cannot do:
   carriers — including most Indian ones — don't populate it, so the rule may rarely trigger.
   Caller never blocks on `NOT_VERIFIED` or `PASSED`, which avoids false positives at the cost
   of catching less spam.
-- **Restricted calls behave inconsistently across OEMs.** Android's documentation says
-  calls with restricted caller ID may never reach a screening service; in practice AOSP
-  delivers them with an empty number, which Caller's Private rule catches. Verify on your
-  own device with a hidden-ID call.
+- **Restricted calls are handled empirically, not by the book.** Android's documentation says
+  calls with restricted caller ID may never reach a screening service; on the OPPO CPH2239
+  tested here they *were* delivered, and Caller blocked them as "Private number". Behaviour can
+  still differ across carriers and OEMs.
+- **The app lock gates the UI, not the database.** It keeps the blocked-call history away from
+  anyone who opens Caller, and the PIN is stored only as a salted PBKDF2 hash — but the Room
+  database itself is not encrypted, so a rooted or forensically extracted device could read it.
+- **Call log:** since v1.1.0 blocked calls leave no entry in the dialer's call log at all. Entries
+  already written by v1.0.0 stay until deleted from the dialer.
 - **Fail-open by design.** Any error or timeout allows the call. Deliberate trade-off.
 - **Android 10+ only.** The `CALL_SCREENING` role doesn't exist on older versions.
 - **OEM screeners coexist.** Some skins (ColorOS, MIUI, …) run their own spam/harassment
@@ -211,7 +259,8 @@ Being honest about what a call blocker can and cannot do:
 
 ## Credits
 
-Built with [Jetpack Compose](https://developer.android.com/compose), Room, DataStore, and
+Built with [Jetpack Compose](https://developer.android.com/compose), Room, DataStore,
+[AndroidX Biometric](https://developer.android.com/jetpack/androidx/releases/biometric) and
 Google's [libphonenumber](https://github.com/google/libphonenumber). Typeface:
 [Inter](https://rsms.me/inter/) by Rasmus Andersson (SIL Open Font License).
 

@@ -150,8 +150,10 @@ class CallerScreeningService : CallScreeningService() {
             CallScreeningService.CallResponse.Builder()
                 .setDisallowCall(true)
                 .setRejectCall(true)
-                // Keep the blocked call visible in the phone's call log (marked as blocked).
-                .setSkipCallLog(false)
+                // Leave no trace in the system call log: a blocked caller must not appear in
+                // the dialer (not even with a "blocked" badge). Caller keeps its own protected
+                // history instead.
+                .setSkipCallLog(true)
                 // No missed-call notification for a call Caller rejected.
                 .setSkipNotification(true)
                 .build()

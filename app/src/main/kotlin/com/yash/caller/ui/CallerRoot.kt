@@ -23,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.yash.caller.ui.screens.BlockedCallsScreen
 import com.yash.caller.ui.screens.DashboardScreen
+import com.yash.caller.ui.screens.LockScreen
 import com.yash.caller.ui.screens.OnboardingScreen
 import com.yash.caller.ui.screens.SettingsScreen
 import com.yash.caller.ui.theme.CallerColors
@@ -36,7 +37,7 @@ object Routes {
 
 /** Root composable: observes lifecycle to re-check the screening role / permission state on every resume. */
 @Composable
-fun CallerRoot(viewModel: CallerViewModel) {
+fun CallerRoot(viewModel: CallerViewModel, onRequestBiometric: () -> Unit = {}) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -51,6 +52,16 @@ fun CallerRoot(viewModel: CallerViewModel) {
     if (!ui.loaded) {
         // Splash screen is still covering this frame.
         Box(Modifier.fillMaxSize().background(CallerColors.Background))
+        return
+    }
+
+    // The app lock gates everything: dashboard recent activity, blocked-call history and settings.
+    if (ui.lock.locked) {
+        LockScreen(
+            state = ui.lock,
+            onSubmitPin = viewModel::submitPin,
+            onBiometricClick = onRequestBiometric,
+        )
         return
     }
 

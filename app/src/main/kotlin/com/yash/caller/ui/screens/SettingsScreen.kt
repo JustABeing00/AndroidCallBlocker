@@ -61,6 +61,7 @@ import com.yash.caller.ui.theme.CallerColors
 fun SettingsScreen(ui: CallerUiState, viewModel: CallerViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var showClearDialog by rememberSaveable { mutableStateOf(false) }
+    var pinDialogMode by rememberSaveable { mutableStateOf<PinSetupMode?>(null) }
 
     val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onContactsPermissionResult(granted)
@@ -117,6 +118,65 @@ fun SettingsScreen(ui: CallerUiState, viewModel: CallerViewModel, onBack: () -> 
                     checked = ui.settings.blockSpam,
                     onCheckedChange = viewModel::setBlockSpam,
                 )
+            }
+
+            // Security — optional app lock protecting all blocked-call history
+            Spacer(Modifier.height(30.dp))
+            SectionLabel(stringResource(R.string.settings_section_security))
+            Spacer(Modifier.height(12.dp))
+            CallerCard {
+                RuleRow(
+                    title = stringResource(R.string.settings_app_lock),
+                    description = stringResource(R.string.settings_app_lock_desc),
+                    checked = ui.lock.enabled,
+                    onCheckedChange = { checked ->
+                        if (checked) pinDialogMode = PinSetupMode.SETUP else viewModel.disableAppLock()
+                    },
+                )
+                if (ui.lock.enabled) {
+                    HorizontalDivider(color = CallerColors.Border)
+                    RuleRow(
+                        title = stringResource(R.string.settings_biometric_unlock),
+                        description = if (ui.lock.biometricAvailable) {
+                            stringResource(R.string.settings_biometric_unlock_desc)
+                        } else {
+                            stringResource(R.string.settings_biometric_unavailable)
+                        },
+                        checked = ui.lock.biometricEnabled && ui.lock.biometricAvailable,
+                        onCheckedChange = viewModel::setBiometricUnlock,
+                        enabled = ui.lock.biometricAvailable,
+                    )
+                    HorizontalDivider(color = CallerColors.Border)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { pinDialogMode = PinSetupMode.CHANGE }
+                            .padding(horizontal = 18.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_change_pin),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = CallerColors.TextPrimary,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.settings_change_pin_desc),
+                                fontSize = 13.sp,
+                                color = CallerColors.TextSecondary,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = CallerColors.TextMuted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
 
             // System access
@@ -207,6 +267,20 @@ fun SettingsScreen(ui: CallerUiState, viewModel: CallerViewModel, onBack: () -> 
             }
             Spacer(Modifier.height(28.dp))
         }
+    }
+
+    pinDialogMode?.let { mode ->
+        PinSetupDialog(
+            mode = mode,
+            onDismiss = { pinDialogMode = null },
+            onConfirm = { pin ->
+                when (mode) {
+                    PinSetupMode.SETUP -> viewModel.enableAppLock(pin, useBiometric = ui.lock.biometricAvailable)
+                    PinSetupMode.CHANGE -> viewModel.changeAppLockPin(pin)
+                }
+                pinDialogMode = null
+            },
+        )
     }
 
     if (showClearDialog) {
