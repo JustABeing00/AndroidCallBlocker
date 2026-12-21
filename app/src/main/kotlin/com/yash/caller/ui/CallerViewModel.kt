@@ -12,6 +12,7 @@ import com.yash.caller.core.model.ProtectionSettings
 import com.yash.caller.core.model.ProtectionStatus
 import com.yash.caller.core.model.protectionStatusOf
 import com.yash.caller.di.AppContainer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +41,7 @@ data class CallerUiState(
     val roleHeld: Boolean = false,
     val roleAvailable: Boolean = true,
     val contactsGranted: Boolean = false,
+    val callLogAccessGranted: Boolean = false,
     val recentBlocked: List<BlockedCall> = emptyList(),
     val blockedCalls: List<BlockedCall> = emptyList(),
     val lock: LockUiState = LockUiState(),
@@ -56,6 +58,7 @@ private data class SystemStatus(
     val roleHeld: Boolean,
     val roleAvailable: Boolean,
     val contactsGranted: Boolean,
+    val callLogAccessGranted: Boolean,
 )
 
 /** RAM-only authentication state: a fresh process always starts locked. */
@@ -91,6 +94,7 @@ class CallerViewModel(private val container: AppContainer) : ViewModel() {
             roleHeld = system.roleHeld,
             roleAvailable = system.roleAvailable,
             contactsGranted = system.contactsGranted,
+            callLogAccessGranted = system.callLogAccessGranted,
             recentBlocked = recent,
             blockedCalls = all,
             lock = LockUiState(
@@ -133,13 +137,30 @@ class CallerViewModel(private val container: AppContainer) : ViewModel() {
             roleHeld = roleHeld,
             roleAvailable = roleAvailable,
             contactsGranted = container.contactsRepository.hasPermission(),
+            callLogAccessGranted = container.callLogCleaner.hasPermission(),
         )
     }
 
-    /** Re-reads the screening role, contact permission and biometric availability. Call on ON_RESUME. */
+    /** Re-reads role, permissions and biometric availability. Call on ON_RESUME. */
     fun refreshSystemStatus() {
         biometricAvailable.value = container.isBiometricAvailable()
-        systemStatus.value = readSystemStatus()
+        val status = readSystemStatus()
+        systemStatus.value = status
+        // Whenever Caller is in charge and allowed to edit the call log, sweep away any
+        // "blocked call" rows that are still sitting in the dialer (e.g. written before call-log
+        // cleanup existed, or while the app process was killed mid-cleanup).
+        if (status.roleHeld && status.callLogAccessGranted) purgeDialerBlockedCalls()
+    }
+
+    /** Deletes call-screening "blocked" entries from the system call log. No-op without permission. */
+    fun purgeDialerBlockedCalls() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { container.callLogCleaner.eraseAllScreeningBlocked() }
+        }
+    }
+
+    fun onCallLogPermissionResult(granted: Boolean) {
+        refreshSystemStatus()
     }
 
     /** True when Caller currently holds the system call-screening role (fresh read). */

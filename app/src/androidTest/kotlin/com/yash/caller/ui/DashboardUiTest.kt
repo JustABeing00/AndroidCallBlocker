@@ -28,6 +28,7 @@ class DashboardUiTest {
     private fun state(
         roleHeld: Boolean = true,
         contactsGranted: Boolean = true,
+        callLogAccessGranted: Boolean = true,
         recent: List<BlockedCall> = emptyList(),
     ) = CallerUiState(
         loaded = true,
@@ -35,6 +36,7 @@ class DashboardUiTest {
         roleHeld = roleHeld,
         roleAvailable = true,
         contactsGranted = contactsGranted,
+        callLogAccessGranted = callLogAccessGranted,
         recentBlocked = recent,
         blockedCalls = recent,
     )
@@ -136,6 +138,31 @@ class DashboardUiTest {
         composeRule.onNodeWithText("Contact access needed").assertIsDisplayed()
         composeRule.onNodeWithText("Allow contact access").performScrollTo().performClick()
         assertEquals(1, allowContacts)
+    }
+
+    @Test
+    fun missingCallLogAccess_showsDialerCleanupFixWithWorkingAction() {
+        var allowCallLog = 0
+        composeRule.setContent {
+            CallerTheme {
+                DashboardContent(
+                    ui = state(roleHeld = true, contactsGranted = true, callLogAccessGranted = false),
+                    onOpenSettings = {},
+                    onOpenActivity = {},
+                    onToggleUnknown = {},
+                    onTogglePrivate = {},
+                    onToggleSpam = {},
+                    onAllowContacts = {},
+                    onEnableScreening = {},
+                    onAllowCallLog = { allowCallLog++ },
+                )
+            }
+        }
+        // Calls are still screened: protection itself is Active, only dialer cleanup is missing.
+        composeRule.onNodeWithText("Active").assertIsDisplayed()
+        composeRule.onNodeWithText("Blocked calls still show in your dialer").assertIsDisplayed()
+        composeRule.onNodeWithText("Allow call-log access").performScrollTo().performClick()
+        assertEquals(1, allowCallLog)
     }
 
     @Test

@@ -15,9 +15,11 @@
     <string name="onboarding_allow_contacts">Allow contact access</string>
     <string name="onboarding_enable_screening">Enable call screening</string>
     <string name="onboarding_perm_contacts_title">Contacts</string>
-    <string name="onboarding_perm_contacts_body">Access to contacts, so Caller can recognize the people you trust. Calls from saved contacts always ring.</string>
+    <string name="onboarding_perm_contacts_body">Recognize saved contacts so their calls always ring.</string>
+    <string name="onboarding_perm_calllog_title">Dialer privacy</string>
+    <string name="onboarding_perm_calllog_body">Erase rejected calls from your dialer. Caller never reads your call log.</string>
     <string name="onboarding_perm_screening_title">Call screening</string>
-    <string name="onboarding_perm_screening_body">The call-screening role, so Caller can block unwanted calls before they ring.</string>
+    <string name="onboarding_perm_screening_body">Block unwanted calls before they ring.</string>
     <string name="onboarding_perm_granted">Granted</string>
     <string name="onboarding_perm_not_granted">Not granted</string>
     <string name="onboarding_perm_active">Active</string>
@@ -41,6 +43,9 @@
     <string name="fix_contacts_title">Contact access needed</string>
     <string name="fix_contacts_body">Allow access to contacts so Caller can recognize people you trust and block everyone else.</string>
     <string name="fix_contacts_action">Allow contact access</string>
+    <string name="fix_calllog_title">Blocked calls still show in your dialer</string>
+    <string name="fix_calllog_body">Android always saves rejected calls in the dialer as “blocked.” Allow call-log access so Caller can erase those entries — it never reads your call log.</string>
+    <string name="fix_calllog_action">Allow call-log access</string>
 
     <string name="section_rules">Protection rules</string>
     <string name="rule_unknown_title">Unknown numbers</string>
@@ -77,13 +82,16 @@
     <string name="settings_section_about">About</string>
     <string name="settings_contacts">Contact access</string>
     <string name="settings_screening">Call screening</string>
+    <string name="settings_calllog_title">Dialer call-log cleanup</string>
+    <string name="settings_calllog_granted">Granted — blocked calls are erased from the dialer</string>
+    <string name="settings_calllog_not_granted">Not granted — Android saves blocked calls in the dialer</string>
     <string name="settings_granted">Granted</string>
     <string name="settings_not_granted">Not granted</string>
     <string name="settings_active">Active</string>
     <string name="settings_not_active">Not active</string>
     <string name="settings_action_allow">Allow</string>
     <string name="settings_action_enable">Enable</string>
-    <string name="settings_privacy_body">Caller works entirely on this device. There is no account, no ads, and no internet permission. Contacts are read only to recognize who you trust, and blocked-call records never leave your phone.</string>
+    <string name="settings_privacy_body">Caller works entirely on this device. There is no account, no ads, and no internet permission. Contacts are read only to recognize who you trust. Call-log access is used only to delete the “blocked call” entries Android writes for calls Caller rejected; Caller never reads your call log. Blocked-call records never leave your phone.</string>
     <string name="settings_clear_history">Clear blocked-call history</string>
     <string name="settings_clear_dialog_title">Clear history?</string>
     <string name="settings_clear_dialog_body">This permanently deletes every blocked-call record stored on this device.</string>

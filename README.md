@@ -18,9 +18,13 @@ rings**, using Android's official `CallScreeningService` — no hacks, no dialer
 network access.
 
 - **No INTERNET permission.** The app physically cannot send your data anywhere.
-- **One runtime permission:** contacts, so it knows who you trust.
+- **Two runtime permissions:** contacts, so it knows who you trust, and call-log write access,
+  used *only* to erase the "blocked call" rows Android writes for rejected calls. Caller never
+  reads your call log.
 - **Optional app lock:** your own PIN + fingerprint/face gate the whole app, including the
   blocked-call history.
+- **No dialer trace:** rejected calls leave no entry in the phone's call log — the only record
+  is in Caller's own Blocked calls list.
 - Everything — settings, blocked-call history, contact matching — stays on this device.
 
 <p align="center">
@@ -52,9 +56,30 @@ Every incoming call is evaluated in this exact order:
 | 8 | Contacts unavailable (permission revoked / load timeout) | Allow (fail-open) |
 | 9 | Anything else | Allow |
 
-Blocked calls are rejected before the phone rings and leave **no trace in the system call log**
-— no dialer entry, no "blocked" badge, no missed-call notification. The only record is in
-Caller's own Blocked calls list, with the reason, protected by the app lock.
+Blocked calls are rejected before the phone rings and produce **no missed-call notification**.
+The only record is in Caller's own Blocked calls list, with the reason, protected by the app lock.
+
+### Keeping blocked calls out of the dialer
+
+Android writes every call rejected by a screening app into the system call log as a
+`BLOCKED_TYPE` ("blocked call") entry. The `setSkipCallLog(true)` flag on
+`CallScreeningService.CallResponse` does **not** prevent this for user-chosen screening apps:
+Telecom's `CallScreeningServiceFilter` forces `shouldAddToCallLog` on for every package except
+the carrier's (confirmed in AOSP Android 11–15 and on the test device). So Caller does what the
+platform leaves open:
+
+1. It rejects the call immediately (`setDisallowCall` + `setRejectCall`), so the phone never rings.
+2. A background coroutine then deletes *only* the `BLOCKED_TYPE` row with block reason
+   `CALL_SCREENING_SERVICE` created for that call — matched by type, block reason and a short
+   time window, never by phone number, so private callers and number-format differences are
+   handled too. It retries for a few seconds because Telecom writes the row asynchronously.
+3. Whenever Caller is opened (or it rejects a call) it also sweeps away any leftover
+   call-screening blocked rows, covering entries from older versions or a killed process.
+
+This needs the `WRITE_CALL_LOG` permission — deletion only. Caller never declares
+`READ_CALL_LOG` and never queries your call log. If you decline call-log access, blocked calls
+still work normally; Android's "blocked call" rows simply stay in the dialer, and the dashboard
+keeps a reminder card with a one-tap **Allow call-log access** button.
 
 ### The three rules
 
@@ -76,6 +101,19 @@ The dashboard derives its status from the system every time it resumes:
 - **Inactive** — Caller no longer holds the screening role (with one-tap re-enable through
   Android's system dialog).
 
+Missing call-log access does not reduce screening — Caller still blocks calls — so it is shown
+as a separate **"Blocked calls still show in your dialer"** card with a one-tap fix.
+
+### Does Caller need to keep running?
+
+No. Caller is not a background service: Android's Telecom layer binds `CallerScreeningService`
+on demand whenever a call arrives, as long as Caller holds the call-screening role. On the OPPO
+CPH2239 tested here, after closing Caller completely from recent apps (process gone), the next
+unsaved call started Caller's process, was rejected, and left no dialer entry. The same happened
+even after **Force stop** — Telecom's binding un-stopped the package. Set it up once and forget
+about it; nothing runs in the background and there is no battery drain. Open Caller again only
+to change rules, review blocked calls, or manage the app lock.
+
 ### App lock
 
 Optional, off until you enable it in **Settings → Security**:
@@ -94,11 +132,12 @@ Optional, off until you enable it in **Settings → Security**:
 
 ## Permissions
 
-The manifest declares **exactly one runtime permission**:
+The manifest declares **two runtime permissions**:
 
 | Permission | Why |
 |------------|-----|
 | `READ_CONTACTS` | To recognize saved contacts so their calls always ring. Read into memory only; never modified, never exported. |
+| `WRITE_CALL_LOG` | Used **only to delete** the `BLOCKED_TYPE` row Android always writes when a call is rejected (see above). Deletion only: `READ_CALL_LOG` is not declared and the call log is never read. |
 
 It also inherits two normal (auto-granted, never prompted) permissions from AndroidX Biometric
 for the optional app lock: `USE_BIOMETRIC` and its legacy alias `USE_FINGERPRINT`. Neither
@@ -108,6 +147,13 @@ Deliberately absent: `INTERNET`, `READ_CALL_LOG`, `READ_SMS`, location, accessib
 default-dialer replacement, and every other permission call blockers usually ask for.
 (`com.yash.caller.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` appears in the merged manifest —
 it is an AndroidX-internal signature permission, not a real grant.)
+
+`WRITE_CALL_LOG` is a hard-restricted permission on Android 11+. A normal install (the system
+package installer from Files/Chrome, or `adb install`) whitelists restricted permissions at
+install time, so Android's runtime dialog — "Allow Caller to access your phone call logs?" —
+appears when Caller asks for it (onboarding asks with the others; existing installs see the
+dashboard card). If an unusual installer strips restricted permissions, calls are still blocked;
+only the dialer cleanup is unavailable.
 
 Backups are disabled (`allowBackup="false"` + `dataExtractionRules`), so blocked-call history
 can't leave the device via backup or device-transfer either.
@@ -123,13 +169,14 @@ Requirements: JDK 17+ (built with 21), Android SDK with platform 36.
 # Install on a connected device
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-# Unit tests (64) and instrumented Compose UI tests (14, device required)
+# Unit tests (70) and instrumented Compose UI tests (15, device required)
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-On first launch, Caller walks you through two system dialogs: contacts access and the
-**caller ID & spam app** role. That's the whole setup — there is no account to create.
+On first launch, Caller walks you through three system steps: contacts access, call-log cleanup
+access, and the **caller ID & spam app** role. That's the whole setup — there is no account to
+create. Existing v1.1.0 installs get a one-tap card on the dashboard for the call-log permission.
 
 Prebuilt debug APKs are attached to [GitHub Releases](../../releases).
 
@@ -145,12 +192,13 @@ Prebuilt debug APKs are attached to [GitHub Releases](../../releases).
 | `CallFormattingTest` | 4 | Display formatting of numbers and timestamps |
 | `PinHasherTest` | 6 | PBKDF2 hashing: determinism, salting, constant-time verify, key length |
 | `LockoutPolicyTest` | 6 | Wrong-attempt counting, doubling cooldowns, 15-minute cap, boundaries |
-| `DashboardUiTest` *(instrumented)* | 5 | Compose UI: status, rules, toggles, callbacks, blocked list |
+| `CallLogCleanupPolicyTest` | 6 | Call-log cleanup selection: type/block-reason filters, timestamp window, bounded retries |
+| `DashboardUiTest` *(instrumented)* | 6 | Compose UI: status, rules, toggles, callbacks, blocked list, missing call-log permission fix card |
 | `LockScreenUiTest` *(instrumented)* | 9 | PIN entry/backspace, verifying state, cooldown countdown, wrong-attempt copy, biometric key visibility, PIN setup match/mismatch |
 
-All 64 JVM tests and all 14 on-device Compose tests pass (instrumented run: OPPO CPH2239,
-Android 11). The decision engine, contact matching and PIN hashing are pure Kotlin with no
-Android dependencies, so the riskiest logic is fully unit-testable.
+All 70 JVM tests and all 15 on-device Compose tests pass (instrumented run: OPPO CPH2239,
+Android 11). The decision engine, contact matching, PIN hashing and call-log cleanup selection
+are pure Kotlin with no Android dependencies, so the riskiest logic is fully unit-testable.
 
 ### Verified on a real device
 
@@ -167,15 +215,30 @@ On an OPPO CPH2239 (Android 11, ColorOS), with the debug builds:
   only the app's UI.
 
 **Status, permission, role and settings**
-- Fresh install → onboarding → real system dialogs → role held (`dumpsys role`:
-  `CALL_SCREENING holders=com.yash.caller`), contacts granted, dashboard **Active**.
-- Layout verified at 1.15× font scale — onboarding fits above the fold.
+- Setup through the real system flows: contacts permission, call-screening role
+  (`dumpsys role`: `CALL_SCREENING holders=com.yash.caller`), dashboard **Active**.
 - Contacts permission revoked via system settings → dashboard **Limited** → in-app
   "Allow contact access" path → system dialog → **Active**.
 - Role removed via `cmd role remove-role-holder` → dashboard **Inactive** → in-app
   "Turn on call screening" → Android's role dialog → **Active**.
 - Rule toggles persist across force-stop and cold restart (verified in the DataStore file).
-- Manifest audited with `aapt2`: `READ_CONTACTS` is the only runtime permission, no `INTERNET`.
+- Manifest audited with `aapt2`: runtime permissions are `READ_CONTACTS` and `WRITE_CALL_LOG`;
+  no `INTERNET`, no `READ_CALL_LOG`.
+
+**Dialer call-log cleanup (v1.1.0)**
+- Dashboard showed "Blocked calls still show in your dialer" → **Allow call-log access** →
+  Android's dialog "Allow Caller to access your phone call logs?" → Allow → `WRITE_CALL_LOG`
+  granted (`Cmd appops`: `WRITE_CALL_LOG: allow`); the card disappeared.
+- The existing "blocked call" entry in the dialer (from four rejected calls) was erased right
+  away; only the real missed/outgoing calls remained.
+- Live call with Caller **closed completely from recent apps** (process gone): Telecom bound
+  `CallerScreeningService` (`SCREENING_BOUND` → `SCREENING_COMPLETED [Reject …]`), Caller's
+  history recorded the call, and the dialer list was unchanged — **no blocked entry, no new row**.
+- Repeated the same call after `am force-stop com.yash.caller` (`stopped=true`): Telecom still
+  started Caller, rejected the call, and left no dialer entry (the system flipped `stopped`
+  back to `false` when it bound the service).
+- `dumpsys telecom` still prints `[Reject, logged, …]` — that is the platform's own flag; the
+  `BLOCKED_TYPE` row it writes is what Caller deletes.
 
 **App lock (v1.1.0)**
 - Enabling stores only `app_lock_pin_salt` / `app_lock_pin_hash` in DataStore; wrong PIN shows
@@ -204,12 +267,14 @@ app/src/main/kotlin/com/yash/caller/
 │   ├── model/        ScreeningModels   — IncomingCall, decisions, reasons, ProtectionStatus
 │   ├── decision/     DecisionEngine    — the entire blocking policy, pure Kotlin, no Android
 │   ├── phone/        PhoneNormalizer (libphonenumber), ContactIndex (E.164 + suffix matching)
+│   ├── calllog/      CallLogCleanupPolicy — how to find the BLOCKED_TYPE row to erase
 │   └── lock/         PinHasher (PBKDF2), LockoutPolicy, PinVerification — pure Kotlin
 ├── contacts/         ContactsRepository — ContentObserver, 30 s freshness, bounded sync refresh
 ├── data/
 │   ├── prefs/        SettingsRepository, AppLockRepository — DataStore
 │   └── db/           Room (blocked-call history)
-├── screening/        CallerScreeningService — Telecom entry point, 5 s budget, fail-open
+├── screening/        CallerScreeningService (Telecom entry point, 5 s budget, fail-open),
+│                     CallLogCleaner (deletes the BLOCKED_TYPE row — deletion only)
 ├── di/               AppContainer      — hand-rolled DI, no framework
 └── ui/               Jetpack Compose (Material 3) — 4 screens + lock screen / PIN setup, single ViewModel
 ```
@@ -248,8 +313,15 @@ Being honest about what a call blocker can and cannot do:
 - **The app lock gates the UI, not the database.** It keeps the blocked-call history away from
   anyone who opens Caller, and the PIN is stored only as a salted PBKDF2 hash — but the Room
   database itself is not encrypted, so a rooted or forensically extracted device could read it.
-- **Call log:** since v1.1.0 blocked calls leave no entry in the dialer's call log at all. Entries
-  already written by v1.0.0 stay until deleted from the dialer.
+- **Dialer cleanup is post-hoc.** Android always writes rejected calls to the call log as
+  `BLOCKED_TYPE` for user-chosen screening apps (`setSkipCallLog` is ignored; confirmed in AOSP
+  Android 11–15 and on-device). Caller deletes that row within a second or so, so it is gone
+  from the dialer — but for a brief moment it existed in the system call log. If Caller's
+  process is killed mid-cleanup, the next app open removes the leftover row. Without call-log
+  access, Android's "blocked call" entries stay in the dialer.
+- **Screening survives closing the app, but don't disable it.** Clearing Caller from recent apps
+  (and, on the tested OPPO, even Force stop) did not stop screening. If you remove its
+  call-screening role, revoke contacts, or disable the app, Android stops sending calls to it.
 - **Fail-open by design.** Any error or timeout allows the call. Deliberate trade-off.
 - **Android 10+ only.** The `CALL_SCREENING` role doesn't exist on older versions.
 - **OEM screeners coexist.** Some skins (ColorOS, MIUI, …) run their own spam/harassment

@@ -2,11 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-        READ_CONTACTS is the only permission Caller requests. It is used to recognize
-        numbers that belong to people saved in the user's contacts.
+        Two runtime permissions, both used strictly on-device:
+
+        READ_CONTACTS  recognize numbers that belong to people saved in the user's contacts.
+        WRITE_CALL_LOG Android always writes a rejected call into the system call log as
+                       BLOCKED_TYPE (setSkipCallLog is ignored for user-chosen screening
+                       apps), so Caller deletes that row right after rejecting. Deletion
+                       only: Caller never queries the call log and does not declare
+                       READ_CALL_LOG.
+
         There is deliberately NO INTERNET permission: nothing can leave this device.
     -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
 
     <application
         android:name=".CallerApp"

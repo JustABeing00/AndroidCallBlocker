@@ -88,6 +88,10 @@ class CallerScreeningService : CallScreeningService() {
         container.appScope.launch {
             runCatching { container.blockedCalls.record(timestamp, call.number, reason) }
                 .onFailure { Log.w(TAG, "Could not record blocked call", it) }
+            // Android always writes a rejected call into the system call log as BLOCKED_TYPE
+            // (setSkipCallLog is ignored for user-chosen screening apps), so erase that row.
+            runCatching { container.callLogCleaner.eraseAfterRejection(timestamp) }
+                .onFailure { Log.w(TAG, "Could not erase blocked call from the call log", it) }
         }
     }
 
@@ -150,9 +154,10 @@ class CallerScreeningService : CallScreeningService() {
             CallScreeningService.CallResponse.Builder()
                 .setDisallowCall(true)
                 .setRejectCall(true)
-                // Leave no trace in the system call log: a blocked caller must not appear in
-                // the dialer (not even with a "blocked" badge). Caller keeps its own protected
-                // history instead.
+                // Kept for intent and for any OEM that does honour it. Stock Android 11-15
+                // ignores it for user-chosen screening apps (Telecom forces
+                // shouldAddToCallLog for non-carrier packages), so CallLogCleaner deletes the
+                // BLOCKED_TYPE row right after rejecting.
                 .setSkipCallLog(true)
                 // No missed-call notification for a call Caller rejected.
                 .setSkipNotification(true)

@@ -66,6 +66,9 @@ fun SettingsScreen(ui: CallerUiState, viewModel: CallerViewModel, onBack: () -> 
     val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onContactsPermissionResult(granted)
     }
+    val callLogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.onCallLogPermissionResult(granted)
+    }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.onRoleDialogClosed()
     }
@@ -198,6 +201,17 @@ fun SettingsScreen(ui: CallerUiState, viewModel: CallerViewModel, onBack: () -> 
                     ok = ui.roleHeld,
                     actionLabel = if (!ui.roleHeld && ui.roleAvailable) stringResource(R.string.settings_action_enable) else null,
                     onAction = { roleRequestIntent(context)?.let(roleLauncher::launch) },
+                )
+                HorizontalDivider(color = CallerColors.Border)
+                AccessRow(
+                    title = stringResource(R.string.settings_calllog_title),
+                    status = stringResource(
+                        if (ui.callLogAccessGranted) R.string.settings_calllog_granted
+                        else R.string.settings_calllog_not_granted,
+                    ),
+                    ok = ui.callLogAccessGranted,
+                    actionLabel = if (!ui.callLogAccessGranted) stringResource(R.string.settings_action_allow) else null,
+                    onAction = { callLogLauncher.launch(Manifest.permission.WRITE_CALL_LOG) },
                 )
             }
 

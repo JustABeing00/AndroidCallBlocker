@@ -71,6 +71,9 @@ fun DashboardScreen(
     val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onContactsPermissionResult(granted)
     }
+    val callLogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.onCallLogPermissionResult(granted)
+    }
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.onRoleDialogClosed()
     }
@@ -83,6 +86,7 @@ fun DashboardScreen(
         onToggleSpam = viewModel::setBlockSpam,
         onAllowContacts = { contactsLauncher.launch(Manifest.permission.READ_CONTACTS) },
         onEnableScreening = { roleRequestIntent(context)?.let(roleLauncher::launch) },
+        onAllowCallLog = { callLogLauncher.launch(Manifest.permission.WRITE_CALL_LOG) },
     )
 }
 
@@ -97,6 +101,7 @@ fun DashboardContent(
     onToggleSpam: (Boolean) -> Unit,
     onAllowContacts: () -> Unit,
     onEnableScreening: () -> Unit,
+    onAllowCallLog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val status = ui.protectionStatus
@@ -158,9 +163,10 @@ fun DashboardContent(
             StatusSummary(current)
         }
 
-        // Fix-it card appears only when something real is missing.
+        // Fix-it card appears when something real is missing: role, contacts, or call-log
+        // access (without it Android's "blocked call" entries stay in the dialer).
         AnimatedVisibility(
-            visible = status != ProtectionStatus.ACTIVE,
+            visible = status != ProtectionStatus.ACTIVE || !ui.callLogAccessGranted,
             enter = fadeIn(tween(220)) + expandVertically(tween(260)),
             exit = fadeOut(tween(160)) + shrinkVertically(tween(220)),
         ) {
@@ -182,6 +188,17 @@ fun DashboardContent(
                             body = stringResource(R.string.fix_contacts_body),
                             actionLabel = stringResource(R.string.fix_contacts_action),
                             onAction = onAllowContacts,
+                        )
+                    }
+                    if ((!ui.roleHeld || !ui.contactsGranted) && !ui.callLogAccessGranted) {
+                        HorizontalDivider(color = CallerColors.Border)
+                    }
+                    if (!ui.callLogAccessGranted) {
+                        FixSection(
+                            title = stringResource(R.string.fix_calllog_title),
+                            body = stringResource(R.string.fix_calllog_body),
+                            actionLabel = stringResource(R.string.fix_calllog_action),
+                            onAction = onAllowCallLog,
                         )
                     }
                 }

@@ -49,14 +49,15 @@ import com.yash.caller.ui.components.roleRequestIntent
 import com.yash.caller.ui.theme.CallerColors
 
 /**
- * First-launch screen. Explains both requirements up front, then asks for them one at a time
- * through the real Android system flows: contacts permission first, then the call-screening role.
- * Protection is only activated once the role is actually held.
+ * First-launch screen. Explains the requirements up front, then asks for them one at a time
+ * through the real Android system flows: contacts, call-log cleanup, then the call-screening
+ * role. Protection is only activated once the role is actually held.
  */
 @Composable
 fun OnboardingScreen(ui: CallerUiState, viewModel: CallerViewModel) {
     val context = LocalContext.current
     var askedContacts by rememberSaveable { mutableStateOf(false) }
+    var askedCallLog by rememberSaveable { mutableStateOf(false) }
     var roleDeclined by rememberSaveable { mutableStateOf(false) }
 
     val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -78,11 +79,24 @@ fun OnboardingScreen(ui: CallerUiState, viewModel: CallerViewModel) {
         }
     }
 
+    val callLogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.onCallLogPermissionResult(granted)
+        // Call-log access is optional: without it calls are still blocked, but Android's
+        // "blocked call" rows stay in the dialer.
+        if (viewModel.currentRoleHeld()) viewModel.onRoleDialogClosed() else launchRoleDialog()
+    }
+
+    val launchCallLogRequest: () -> Unit = {
+        askedCallLog = true
+        callLogLauncher.launch(Manifest.permission.WRITE_CALL_LOG)
+    }
+
     val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onContactsPermissionResult(granted)
-        // Continue straight to the screening role request, even if contacts were declined:
-        // the role is the one requirement without which Caller cannot screen at all.
-        if (viewModel.currentRoleHeld()) viewModel.onRoleDialogClosed() else launchRoleDialog()
+        // Continue to call-log cleanup and then the screening role, even if contacts were
+        // declined: the role is the one requirement without which Caller cannot screen at all.
+        if (!askedCallLog) launchCallLogRequest()
+        else if (viewModel.currentRoleHeld()) viewModel.onRoleDialogClosed() else launchRoleDialog()
     }
 
     val onSetUp: () -> Unit = {
@@ -91,13 +105,14 @@ fun OnboardingScreen(ui: CallerUiState, viewModel: CallerViewModel) {
                 askedContacts = true
                 contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
             }
+            !ui.callLogAccessGranted && !askedCallLog -> launchCallLogRequest()
             !ui.roleHeld -> launchRoleDialog()
             else -> viewModel.onRoleDialogClosed()
         }
     }
 
     val buttonLabel = when {
-        askedContacts && !ui.roleHeld -> stringResource(R.string.onboarding_enable_screening)
+        askedContacts && askedCallLog && !ui.roleHeld -> stringResource(R.string.onboarding_enable_screening)
         else -> stringResource(R.string.onboarding_setup)
     }
 
@@ -122,7 +137,7 @@ fun OnboardingScreen(ui: CallerUiState, viewModel: CallerViewModel) {
             )
         }
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(24.dp))
         Text(
             text = stringResource(R.string.onboarding_headline),
             fontSize = 36.sp,
@@ -139,13 +154,22 @@ fun OnboardingScreen(ui: CallerUiState, viewModel: CallerViewModel) {
             color = CallerColors.TextSecondary,
         )
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(20.dp))
         CallerCard {
             PermissionRow(
                 iconRes = R.drawable.ic_contacts,
                 title = stringResource(R.string.onboarding_perm_contacts_title),
                 body = stringResource(R.string.onboarding_perm_contacts_body),
                 granted = ui.contactsGranted,
+                grantedLabel = stringResource(R.string.onboarding_perm_granted),
+                pendingLabel = stringResource(R.string.onboarding_perm_not_granted),
+            )
+            HorizontalDivider(color = CallerColors.Border)
+            PermissionRow(
+                iconRes = R.drawable.ic_shield,
+                title = stringResource(R.string.onboarding_perm_calllog_title),
+                body = stringResource(R.string.onboarding_perm_calllog_body),
+                granted = ui.callLogAccessGranted,
                 grantedLabel = stringResource(R.string.onboarding_perm_granted),
                 pendingLabel = stringResource(R.string.onboarding_perm_not_granted),
             )

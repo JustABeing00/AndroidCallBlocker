@@ -12,6 +12,7 @@ import com.yash.caller.data.db.BlockedCallRepository
 import com.yash.caller.data.db.CallerDatabase
 import com.yash.caller.data.prefs.AppLockRepository
 import com.yash.caller.data.prefs.SettingsRepository
+import com.yash.caller.screening.CallLogCleaner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +35,9 @@ class AppContainer(private val application: Application) {
     val settingsRepository = SettingsRepository(application)
 
     val appLock = AppLockRepository(application)
+
+    /** Deletes the BLOCKED_TYPE call-log row Android writes for every call Caller rejects. */
+    val callLogCleaner = CallLogCleaner(application)
 
     /** True when the device has a usable biometric (fingerprint/face) the user has enrolled. */
     fun isBiometricAvailable(): Boolean =
