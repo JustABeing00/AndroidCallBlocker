@@ -11,7 +11,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Erases the BLOCKED_TYPE call-log row that Android writes when Caller rejects a call.
+ * Erases blocked-call rows from the system call log — the `BLOCKED_TYPE` entries Android writes
+ * when Caller rejects a call and those written when the Phone app's built-in blocking or any
+ * other call blocker blocks a call (every block reason, not just call screening).
  *
  * Deployment note: `WRITE_CALL_LOG` is a hard-restricted permission on Android 11+. Installing
  * with `adb install` (or the system package installer, which whitelists restricted permissions
@@ -27,21 +29,19 @@ class CallLogCleaner(context: Context) {
         ContextCompat.checkSelfPermission(appContext, Manifest.permission.WRITE_CALL_LOG) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** One-shot delete for the row created for the blocked call at [callTimestamp]. */
+    /** One-shot delete for blocked-call rows around [callTimestamp]. */
     fun eraseBlockedCall(callTimestamp: Long): Int = delete(
         CallLogCleanupPolicy.queryFor(
             callTimestamp = callTimestamp,
             blockedType = CallLog.Calls.BLOCKED_TYPE,
-            screeningBlockReason = CallLog.Calls.BLOCK_REASON_CALL_SCREENING_SERVICE,
         ),
     )
 
-    /** Removes every call-screening blocked entry still present in the dialer's call log. */
-    suspend fun eraseAllScreeningBlocked(): Int = withContext(Dispatchers.IO) {
+    /** Removes every blocked-call entry present in the dialer's call log, whoever blocked it. */
+    suspend fun eraseAllBlocked(): Int = withContext(Dispatchers.IO) {
         delete(
-            CallLogCleanupPolicy.queryAllScreeningBlocked(
+            CallLogCleanupPolicy.queryAllBlocked(
                 blockedType = CallLog.Calls.BLOCKED_TYPE,
-                screeningBlockReason = CallLog.Calls.BLOCK_REASON_CALL_SCREENING_SERVICE,
             ),
         )
     }

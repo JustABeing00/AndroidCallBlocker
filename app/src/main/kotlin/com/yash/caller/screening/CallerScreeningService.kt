@@ -42,6 +42,14 @@ class CallerScreeningService : CallScreeningService() {
 
             val container = (application as CallerApp).container
 
+            // Every call Android routes to Caller is also a chance to clear blocked-call rows
+            // left by anyone — the Phone app's built-in blocking, another blocker, or an
+            // interrupted cleanup. Runs in the background and never delays the response.
+            container.appScope.launch {
+                runCatching { container.callLogCleaner.eraseAllBlocked() }
+                    .onFailure { Log.w(TAG, "Could not sweep blocked calls from the call log", it) }
+            }
+
             val settings = container.settingsRepository.awaitSnapshot(SETTINGS_TIMEOUT_MS)
             if (settings == null) {
                 allow(callDetails, AllowReason.FAIL_OPEN, startedAt)
@@ -89,7 +97,8 @@ class CallerScreeningService : CallScreeningService() {
             runCatching { container.blockedCalls.record(timestamp, call.number, reason) }
                 .onFailure { Log.w(TAG, "Could not record blocked call", it) }
             // Android always writes a rejected call into the system call log as BLOCKED_TYPE
-            // (setSkipCallLog is ignored for user-chosen screening apps), so erase that row.
+            // (setSkipCallLog is ignored for user-chosen screening apps), so erase blocked rows
+            // in the window around this call — any block reason, not just Caller's.
             runCatching { container.callLogCleaner.eraseAfterRejection(timestamp) }
                 .onFailure { Log.w(TAG, "Could not erase blocked call from the call log", it) }
         }

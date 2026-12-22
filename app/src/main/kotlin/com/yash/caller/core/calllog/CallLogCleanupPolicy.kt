@@ -1,18 +1,17 @@
 package com.yash.caller.core.calllog
 
 /**
- * Pure selection logic for erasing the call-log row Android writes when Caller rejects a call.
+ * Pure selection logic for erasing blocked-call rows from the system call log.
  *
- * Android's [android.telecom.CallScreeningService.CallResponse.Builder.setSkipCallLog] is
- * ignored for user-chosen screening apps: Telecom's `CallScreeningServiceFilter` forces
- * `shouldAddToCallLog = shouldAddToCallLog || packageTypeShouldAdd(packageType)`, where
- * `packageTypeShouldAdd` is true for every package except the carrier's (verified in AOSP
- * Android 11 through 15). A rejected call is therefore always written to the system call log
- * as `BLOCKED_TYPE` with `BLOCK_REASON_CALL_SCREENING_SERVICE`, and the only way to keep it
- * out of the dialer is to delete exactly that row afterwards.
+ * Android writes every call rejected by a screening app into the system call log as
+ * `BLOCKED_TYPE` (the `setSkipCallLog` flag is ignored for user-chosen screening apps), and the
+ * Phone app's built-in "block unknown numbers" / blocklist and other call blockers log their
+ * blocked calls the same way — only the `block_reason` column differs (call-screening service,
+ * blocked number, unknown number, private number, …).
  *
- * The row is located by its type, block reason and timestamp window around the call's
- * creation time — never by phone number, so private callers and differing number formats
+ * Caller erases *every* `BLOCKED_TYPE` row no matter who blocked the call, so no blocked caller
+ * is ever left visible in the dialer. Rows are located by type (and a short time window right
+ * after a rejection) — never by phone number, so private callers and differing number formats
  * are handled the same way.
  */
 object CallLogCleanupPolicy {
@@ -26,8 +25,7 @@ object CallLogCleanupPolicy {
 
     /**
      * The call-log row's `date` is the call's creation time (the same value Caller records).
-     * Allow a generous window around it; only `BLOCKED_TYPE` rows with the call-screening
-     * block reason are ever touched.
+     * Allow a generous window around it; only `BLOCKED_TYPE` rows are ever touched.
      */
     const val WINDOW_BEFORE_MS = 30_000L
     const val WINDOW_AFTER_MS = 10_000L
@@ -44,33 +42,31 @@ object CallLogCleanupPolicy {
     }
 
     /**
-     * Selection for the single blocked call logged at [callTimestamp].
+     * Selection for blocked-call rows logged around [callTimestamp] (used right after Caller
+     * rejects a call). Any block reason matches, so a row written by another blocker in the same
+     * window is erased too.
      *
-     * [blockedType] and [screeningBlockReason] are passed in by the Android layer
-     * (`CallLog.Calls.BLOCKED_TYPE` = 6, `BLOCK_REASON_CALL_SCREENING_SERVICE` = 1) so this
+     * [blockedType] is passed in by the Android layer (`CallLog.Calls.BLOCKED_TYPE` = 6) so this
      * object stays pure Kotlin and JVM-testable.
      */
-    fun queryFor(callTimestamp: Long, blockedType: Int, screeningBlockReason: Int): Query = Query(
-        selection = "$COLUMN_TYPE = ? AND $COLUMN_BLOCK_REASON = ? AND $COLUMN_DATE BETWEEN ? AND ?",
+    fun queryFor(callTimestamp: Long, blockedType: Int): Query = Query(
+        selection = "$COLUMN_TYPE = ? AND $COLUMN_DATE BETWEEN ? AND ?",
         selectionArgs = arrayOf(
             blockedType.toString(),
-            screeningBlockReason.toString(),
             (callTimestamp - WINDOW_BEFORE_MS).toString(),
             (callTimestamp + WINDOW_AFTER_MS).toString(),
         ),
     )
 
     /**
-     * Selection for every call-screening blocked row, regardless of time. Used to clear
-     * entries that were written before cleanup existed (older Caller versions, or a rejection
-     * during which the app process was killed).
+     * Selection for every blocked-call row, whoever blocked it and regardless of time. Used by
+     * the background sweep (after each screened call, on app open, and the periodic worker).
      */
-    fun queryAllScreeningBlocked(blockedType: Int, screeningBlockReason: Int): Query = Query(
-        selection = "$COLUMN_TYPE = ? AND $COLUMN_BLOCK_REASON = ?",
-        selectionArgs = arrayOf(blockedType.toString(), screeningBlockReason.toString()),
+    fun queryAllBlocked(blockedType: Int): Query = Query(
+        selection = "$COLUMN_TYPE = ?",
+        selectionArgs = arrayOf(blockedType.toString()),
     )
 
     private const val COLUMN_TYPE = "type"
-    private const val COLUMN_BLOCK_REASON = "block_reason"
     private const val COLUMN_DATE = "date"
 }

@@ -20,6 +20,9 @@ import kotlinx.coroutines.SupervisorJob
 /** Manual dependency container. Deliberately tiny so the screening path stays lightweight. */
 class AppContainer(private val application: Application) {
 
+    /** Application context, for app-wide scheduling (periodic call-log cleanup). */
+    val appContext: Application get() = application
+
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val normalizer: PhoneNormalizer = LibPhoneNumberNormalizer()
@@ -36,7 +39,7 @@ class AppContainer(private val application: Application) {
 
     val appLock = AppLockRepository(application)
 
-    /** Deletes the BLOCKED_TYPE call-log row Android writes for every call Caller rejects. */
+    /** Deletes every BLOCKED_TYPE call-log row, whoever blocked the call. Deletion only. */
     val callLogCleaner = CallLogCleaner(application)
 
     /** True when the device has a usable biometric (fingerprint/face) the user has enrolled. */

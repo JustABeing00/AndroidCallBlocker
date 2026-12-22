@@ -12,6 +12,7 @@ import com.yash.caller.core.model.ProtectionSettings
 import com.yash.caller.core.model.ProtectionStatus
 import com.yash.caller.core.model.protectionStatusOf
 import com.yash.caller.di.AppContainer
+import com.yash.caller.screening.CallLogCleanupScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -146,20 +147,22 @@ class CallerViewModel(private val container: AppContainer) : ViewModel() {
         biometricAvailable.value = container.isBiometricAvailable()
         val status = readSystemStatus()
         systemStatus.value = status
-        // Whenever Caller is in charge and allowed to edit the call log, sweep away any
-        // "blocked call" rows that are still sitting in the dialer (e.g. written before call-log
-        // cleanup existed, or while the app process was killed mid-cleanup).
-        if (status.roleHeld && status.callLogAccessGranted) purgeDialerBlockedCalls()
+        // Whenever call-log access is held, sweep away every blocked-call row in the dialer —
+        // whoever blocked it (Caller, the Phone app's built-in blocking, or another app). This
+        // does not depend on Caller holding the screening role, so it also cleans up after
+        // another app was made the default caller-ID/spam app.
+        if (status.callLogAccessGranted) purgeDialerBlockedCalls()
     }
 
-    /** Deletes call-screening "blocked" entries from the system call log. No-op without permission. */
+    /** Deletes every BLOCKED_TYPE entry from the system call log. No-op without permission. */
     fun purgeDialerBlockedCalls() {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { container.callLogCleaner.eraseAllScreeningBlocked() }
+            runCatching { container.callLogCleaner.eraseAllBlocked() }
         }
     }
 
     fun onCallLogPermissionResult(granted: Boolean) {
+        if (granted) CallLogCleanupScheduler.schedule(container.appContext)
         refreshSystemStatus()
     }
 
